@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: drive_db
+    environment:
+      POSTGRES_USER: drive
+      POSTGRES_PASSWORD: drivepass
+      POSTGRES_DB: drive
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drive -d drive"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: drive-app-api
+    container_name: drive_api
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ./apps/api/.env.docker
+    volumes:
+      - uploads_data:/data/uploads
+    restart: unless-stopped
+    networks:
+      default: {}
+      edge_net:
+        aliases: [imgdrop_api] # <-- referenced by the edge nginx
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    image: drive-app-web
+    restart: unless-stopped
+    networks:
+      default: {}
+      edge_net:
+        aliases: [imgdrop_web] # <-- referenced by the edge nginx
+
+volumes:
+  db_data:
+  uploads_data:
+
+networks:
+  edge_net:
+    external: true

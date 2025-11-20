@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String @id @default(cuid())
+  // your app is using "X-User-Id" header for now; in prod you’ll map this to real auth
+  externalId String @unique
+
+  assets Asset[]
+  shares Share[]
+
+  createdAt DateTime @default(now())
+}
+
+model Asset {
+  id      String @id @default(cuid())
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  storedName   String // filename on disk
+  originalName String
+  size         Int
+  ext          String
+  mime         String
+  kind         AssetKind // image / document / archive / media / code
+
+  // absolute file path is derived from storedName + UPLOAD_DIR; we store only storedName
+  // optional preview/thumb path (future)
+
+  isImage Boolean @default(false)
+
+  // housekeeping
+  sha256    String? // optional: dedup
+  expiresAt DateTime // delete after TTL
+  createdAt DateTime @default(now())
+
+  shares Share[]
+  events Event[]
+}
+
+enum AssetKind {
+  image
+  document
+  archive
+  media
+  code
+}
+
+model Share {
+  id      String @id @default(cuid())
+  code    String @unique
+  assetId String
+  asset   Asset  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  // FK to User
+  createdBy String
+  creator   User   @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  // optional: expiresAt, maxViews, password, etc.
+}
+
+model Event {
+  id        String    @id @default(cuid())
+  assetId   String
+  asset     Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  type      EventType
+  meta      Json?
+  createdAt DateTime  @default(now())
+}
+
+enum EventType {
+  upload // created
+  download // someone downloaded
+  view // (if you serve image directly)
+  shared // share created
+  delete // cleaned up
+}
